@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperliquid: история зон ликвидаций и исполнений</title>
+<meta name="theme-color" content="#121419">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-cartesian-dist-min@2.35.2/plotly-cartesian.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#121419;--panel:#191c22;--line:#2a2f37;--ink:#e9ecef;--dim:#a3a9b0;--long:#1fb585;--short:#f05a3f;--chip:#262a33}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;z-index:5;background:rgba(18,20,25,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:12px 16px;min-height:60px;flex-wrap:wrap;padding:8px 0}
+.brand{font:700 20px/1 "Inter Tight",Inter,sans-serif;letter-spacing:-.01em;white-space:nowrap}
+.brand span{color:var(--dim);font-weight:600}
+.back{margin-left:auto;color:var(--dim);font-size:14px;text-decoration:none}
+.back:hover{color:var(--ink)}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{flex:none;font:600 15px/1 Inter,sans-serif;color:var(--ink);background:var(--chip);border:0;border-radius:10px;min-height:38px;padding:0 13px;cursor:pointer;white-space:nowrap}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav.tf button{font-weight:500;font-size:14px;min-height:34px;border-radius:17px}
+.bar2{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;padding:0 0 10px}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;letter-spacing:-.015em;margin:0}
+h1{font-size:clamp(26px,3.8vw,40px);line-height:1.1;margin:28px 0 4px}
+h2{font-size:clamp(20px,2.3vw,26px);line-height:1.2}
+.muted{color:var(--dim)}
+.up{color:var(--long)}.down{color:var(--short)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 8px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi .l{font-size:13px;color:var(--dim)}
+.kpi .v{font:700 clamp(20px,2.6vw,28px)/1.15 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;margin-top:4px}
+.kpi .n{font-size:13px;color:var(--dim);margin-top:2px;font-variant-numeric:tabular-nums}
+section{margin:30px 0}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;margin-bottom:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 10px 4px}
+.note{font-size:13px;color:var(--dim);margin:8px 2px 0;line-height:1.45}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin:2px 2px 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}
+.big{font:700 22px/1.2 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:9px 0;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th+th,td+td{padding-left:14px}
+thead th{font-size:13px;color:var(--dim);font-weight:500}
+tbody td{font-weight:600}
+.flow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.flow .arrow{color:var(--dim)}
+footer{color:var(--dim);font-size:13px;padding:24px 0 40px;border-top:1px solid var(--line);margin-top:40px}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top">
+    <div class="brand">Hyperliquid <span>· история</span></div>
+    <nav id="coins"></nav>
+    <a class="back" href="index.html">← позиции трейдеров</a>
+  </div>
+  <div class="bar2"><nav class="tf" id="tfs"></nav><span class="muted" id="built" style="font-size:13px"></span></div>
+</div></header>
+
+<main class="wrap">
+  <h1 id="title">—</h1>
+  <div class="muted" id="sub"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <section>
+    <div class="head"><h2>Где лежат ликвидации</h2><span class="muted" style="font-size:14px" id="zonesHint"></span></div>
+    <div class="card">
+      <div class="legend"><span><i style="background:#ffffff"></i>цена</span><span><i style="background:var(--long)"></i>ликвидации лонгов</span><span><i style="background:var(--short)"></i>ликвидации шортов</span><span>чем ярче, тем больше денег в зоне · справа — карта на сейчас</span></div>
+      <div id="zones" style="height:520px"></div>
+    </div>
+    <div class="note" id="zonesNote"></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Цена и открытый интерес</h2><span class="muted" style="font-size:14px" id="poiHint"></span></div>
+    <div class="card"><div id="poi" style="height:320px"></div></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Исполненные ликвидации</h2><span class="muted" style="font-size:14px" id="liqHint"></span></div>
+    <div class="card"><div id="liq" style="height:260px"></div></div>
+    <div class="stats" id="liqStats"></div>
+    <div class="note" id="liqNote"></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Объём ушёл до касания</h2><span class="muted" style="font-size:14px">зоны от $1 млн, до которых цена не дошла между снимками</span></div>
+    <div class="card" style="padding:14px 16px" id="gone"></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Кто где сейчас</h2><span class="muted" style="font-size:14px">по доске, последний снимок</span></div>
+    <div class="card" style="padding:6px 16px 10px"><table id="groups"></table></div>
+    <div class="note" id="accNote"></div>
+  </section>
+</main>
+<footer><div class="wrap">Зоны ликвидаций — ежедневные снимки всех позиций Hyperliquid с ценой ликвидации каждой (Hydromancer Reservoir). Исполненные ликвидации — архив сделок, учтена одна сторона. Открытый интерес — архив Hyperliquid и доска. Цены — Hyperliquid API. Время на графиках — Буэнос-Айрес. Не инвестиционный совет.</div></footer>
+
+<script>
+const TF=[{k:'1Д',d:1,c:'15m',l:'15m',z:'fine'},{k:'1Н',d:7,c:'1h',l:'1h',z:'fine'},{k:'1М',d:30,c:'1h',l:'4h',z:'fine'},
+          {k:'3М',d:90,c:'4h',l:'1d',z:'coarse'},{k:'6М',d:180,c:'1d',l:'1d',z:'coarse'},{k:'1Г',d:365,c:'1d',l:'1d',z:'coarse'},{k:'Всё',d:null,c:'1d',l:'1d',z:'coarse'}];
+const S={coin:'BTC',tf:'1Г'}; let D=null;
+const OFF=-3*3600; // Buenos Aires
+const fmt=(v,dg=0)=>v==null?'—':v.toLocaleString('ru-RU',{minimumFractionDigits:dg,maximumFractionDigits:dg});
+const money=m=>m>=1000?fmt(m/1000,2)+' млрд $':m>=1?fmt(m,m>=100?0:1)+' млн $':fmt(m*1000,0)+' тыс. $';
+const pxf=(c,v)=>fmt(v,c==='HYPE'?2:c==='ETH'?1:0);
+const toBA=t=>new Date((t+OFF)*1000).toISOString().slice(0,16).replace('T',' ');
+const dBA=t=>{const s=new Date((t+OFF)*1000).toISOString();return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(2,4)};
+const DARK={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{family:'Inter,sans-serif',color:'#a3a9b0',size:12},margin:{l:56,r:14,t:8,b:30},showlegend:false,hovermode:'closest',
+  xaxis:{gridcolor:'#2a2f37',zeroline:false,type:'date'},yaxis:{gridcolor:'#2a2f37',zeroline:false}};
+const CFG={displayModeBar:false,responsive:true};
+
+function el(id){return document.getElementById(id)}
+function navs(){
+  el('coins').innerHTML=D.list.map(c=>`<button aria-pressed="${c===S.coin}" data-c="${c}">${c}</button>`).join('');
+  el('tfs').innerHTML=TF.map(t=>`<button aria-pressed="${t.k===S.tf}" data-t="${t.k}">${t.k}</button>`).join('');
+  el('coins').onclick=e=>{const c=e.target.dataset.c;if(c)load(c)};
+  el('tfs').onclick=e=>{const t=e.target.dataset.t;if(t){S.tf=t;draw()}};
+}
+function win(){const t=TF.find(x=>x.k===S.tf);const now=Date.now()/1000;return {t,from:t.d?now-t.d*86400:0,now}}
+const baX=arr=>arr.map(t=>new Date((t+OFF)*1000).toISOString().slice(0,19));
+
+function draw(){
+  navs(); const C=D.coins[S.coin], {t,from,now}=win(), coin=S.coin;
+  const cand=C.candles[t.c].filter(x=>x[0]>=from); const first=cand.length?cand[0][1]:C.price;
+  const chg=(C.price/first-1)*100;
+  const oi=C.oi.filter(x=>x[0]>=from); const oi0=oi.length?oi[0][1]:C.oi_m;
+  const lq=C.liq[t.l].filter(x=>x[0]>=from); const lL=lq.reduce((a,x)=>a+x[1],0), lS=lq.reduce((a,x)=>a+x[2],0);
+  el('title').textContent=`${coin} · ${S.tf==='Всё'?'вся история':'период '+S.tf}`;
+  el('sub').textContent=`Цена, открытый интерес, зоны и исполненные ликвидации. Снимки позиций: ${C.snap_first.split('-').reverse().join('.')} — ${C.snap_last.split('-').reverse().join('.')}.`;
+  el('built').textContent='обновлено '+D.built;
+  el('kpis').innerHTML=[
+    ['Цена',pxf(coin,C.price)+' $',`<span class="${C.chg24>=0?'up':'down'}">${C.chg24>=0?'+':''}${fmt(C.chg24,1)}%</span> за сутки`],
+    ['Изменение за период',`<span class="${chg>=0?'up':'down'}">${chg>=0?'+':''}${fmt(chg,1)}%</span>`,`с ${pxf(coin,first)} $`],
+    ['Открытый интерес',money(C.oi_m),`${oi0?((C.oi_m/oi0-1)*100>=0?'+':'')+fmt((C.oi_m/oi0-1)*100,1)+'% за период':''}`],
+    ['Ликвидации за период',money(lL+lS),`<span class="up">лонги ${money(lL)}</span> · <span class="down">шорты ${money(lS)}</span>`]
+  ].map(k=>`<div class="kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="n">${k[2]}</div></div>`).join('');
+  zones(C,t,from,now,cand); poi(C,cand,oi,t); liq(C,lq,t,lL,lS); gone(C); groups(C);
+}
+
+function zones(C,t,from,now,cand){
+  const useIntra=t.d&&t.d<=7&&C.zones.intraday&&C.zones.intraday.n>=4;
+  const Z=useIntra?C.zones.intraday:C.zones[t.z], w=Z.w, coin=S.coin;
+  const minShow={'1Д':0.5,'1Н':0.5,'1М':1,'3М':4,'6М':6,'1Г':8,'Всё':8}[S.tf];
+  let cells=Z.cells.filter(x=>x[0]>=from-86400&&x[3]>=minShow);
+  if(!cells.length){cells=C.zones.coarse.cells.slice(-400)}
+  const times=[...new Set(cells.map(x=>x[0]))].sort((a,b)=>a-b);
+  const pmin=Math.min(...cand.map(x=>x[3]),C.price), pmax=Math.max(...cand.map(x=>x[2]),C.price);
+  const long=t.d&&t.d<=90; const ylo=long?pmin*0.8:0, yhi=long?pmax*1.25:pmax*1.6;
+  const bins=[]; for(let b=Math.floor(ylo/w)*w;b<yhi;b+=w)bins.push(+b.toFixed(6));
+  const bi=new Map(bins.map((b,i)=>[b,i])), ti=new Map(times.map((x,i)=>[x,i]));
+  const mk=()=>bins.map(()=>times.map(()=>null)); const zL=mk(), zS=mk(); let vmax=0;
+  for(const [tt,b,s,v] of cells){const i=bi.get(+(+b).toFixed(6)); if(i==null)continue; const j=ti.get(tt); (s==='L'?zL:zS)[i][j]=v; vmax=Math.max(vmax,v)}
+  const step=useIntra?1800:86400;
+  const xEdges=baX([...times.map((x,i)=>x), times.length?Math.min(times[times.length-1]+step,now):now]);
+  const yEdges=[...bins,bins.length?bins[bins.length-1]+w:0];
+  const vals=cells.map(x=>x[3]).sort((a,b)=>a-b); const cap=Math.max(vals[Math.floor(vals.length*0.995)]||1,minShow*3);
+  const hm=(z,rgb)=>({type:'heatmap',x:xEdges,y:yEdges,z,zmin:0,zmax:cap,xaxis:'x',yaxis:'y',showscale:false,hoverongaps:false,
+    colorscale:[[0,`rgba(${rgb},0)`],[0.1,`rgba(${rgb},0.1)`],[0.35,`rgba(${rgb},0.38)`],[0.7,`rgba(${rgb},0.78)`],[1,`rgba(${rgb},1)`]],
+    hovertemplate:'%{x|%d.%m.%y}<br>%{y:,.0f} $: %{z:.1f} млн $<extra></extra>'});
+  const price={type:'scatter',mode:'lines',x:baX(cand.map(x=>x[0])),y:cand.map(x=>x[4]),line:{color:'#ffffff',width:1.6},xaxis:'x',yaxis:'y',hovertemplate:'%{x|%d.%m %H:%M}<br>%{y:,.2f} $<extra></extra>'};
+  // current map on the right, grouped to the same buckets
+  const cm=new Map(); for(const [p,l,s] of C.current_map){const b=Math.floor(p/w)*w; const r=cm.get(b)||[0,0]; r[0]+=l; r[1]+=s; cm.set(b,r)}
+  const cy=[...cm.keys()].filter(b=>b>=ylo&&b<yhi).sort((a,b)=>a-b);
+  const cur=[{type:'bar',orientation:'h',x:cy.map(b=>cm.get(b)[0]),y:cy.map(b=>b+w/2),marker:{color:'#1fb585'},xaxis:'x2',yaxis:'y',width:w*0.9,hovertemplate:'%{y:,.0f} $: %{x:.1f} млн $ лонгов<extra></extra>'},
+             {type:'bar',orientation:'h',x:cy.map(b=>cm.get(b)[1]),y:cy.map(b=>b+w/2),marker:{color:'#f05a3f'},xaxis:'x2',yaxis:'y',width:w*0.9,hovertemplate:'%{y:,.0f} $: %{x:.1f} млн $ шортов<extra></extra>'}];
+  const L=JSON.parse(JSON.stringify(DARK)); L.barmode='overlay';
+  L.xaxis.domain=[0,0.8]; L.xaxis2={domain:[0.82,1],gridcolor:'#2a2f37',zeroline:false,title:{text:'сейчас, млн $',font:{size:11}}};
+  L.yaxis.range=[ylo,yhi]; L.yaxis.tickformat=',.0f';
+  L.shapes=[{type:'line',xref:'paper',x0:0,x1:1,y0:C.price,y1:C.price,line:{color:'#e9ecef',width:1,dash:'dot'}}];
+  L.annotations=[{xref:'paper',x:1,y:C.price,text:pxf(coin,C.price),showarrow:false,xanchor:'right',yanchor:'bottom',font:{color:'#e9ecef',size:11}}];
+  Plotly.react('zones',[hm(zL,'31,181,133'),hm(zS,'240,90,63'),price,...cur],L,CFG);
+  el('zonesHint').textContent=`корзина ${pxf(coin,w)} $ · от ${fmt(minShow,1)} млн $`;
+  el('zonesNote').textContent=(useIntra?`Полосы — карта зон с доски каждые 30 минут (накоплено снимков: ${Z.n}). `:(t.d&&t.d<=7?'Снимки зон в архиве раз в сутки, поэтому на коротком периоде видна одна-две полосы; с 19.12 копится карта каждые 30 минут. ':''))+`Последний снимок зон: ${C.snap_last.split('-').reverse().join('.')}. Полоса = сумма ликвидаций всех позиций в ценовой корзине на эту дату.`;
+}
+
+function poi(C,cand,oi,t){
+  const L=JSON.parse(JSON.stringify(DARK)); L.yaxis.tickformat=',.0f';
+  L.yaxis2={overlaying:'y',side:'right',gridcolor:'rgba(0,0,0,0)',zeroline:false,tickformat:',.0f',title:{text:'ОИ, млн $',font:{size:11}}}; L.margin.r=56;
+  Plotly.react('poi',[{type:'scatter',mode:'lines',x:baX(cand.map(x=>x[0])),y:cand.map(x=>x[4]),line:{color:'#ffffff',width:1.5},hovertemplate:'%{x|%d.%m %H:%M}<br>%{y:,.2f} $<extra></extra>'},
+    {type:'scatter',mode:'lines',x:baX(oi.map(x=>x[0])),y:oi.map(x=>x[1]),yaxis:'y2',line:{color:'#4fd1c5',width:1.5},hovertemplate:'%{x|%d.%m %H:%M}<br>ОИ %{y:,.0f} млн $<extra></extra>'}],L,CFG);
+  el('poiHint').innerHTML='<span style="color:#fff">— цена</span> · <span style="color:#4fd1c5">— открытый интерес</span>';
+}
+
+function liq(C,lq,t,lL,lS){
+  const L=JSON.parse(JSON.stringify(DARK)); L.barmode='relative'; L.yaxis.title={text:'млн $',font:{size:11}};
+  const x=baX(lq.map(r=>r[0]));
+  Plotly.react('liq',[{type:'bar',x,y:lq.map(r=>r[1]),marker:{color:'#1fb585'},hovertemplate:'%{x|%d.%m %H:%M}<br>лонги %{y:.2f} млн $<extra></extra>'},
+                      {type:'bar',x,y:lq.map(r=>r[2]),marker:{color:'#f05a3f'},hovertemplate:'%{x|%d.%m %H:%M}<br>шорты %{y:.2f} млн $<extra></extra>'}],L,CFG);
+  const step={'15m':'15 минут','1h':'час','4h':'4 часа','1d':'день'}[t.l];
+  el('liqHint').textContent='сумма за '+step;
+  const pk=lq.reduce((a,r)=>r[1]+r[2]>a[1]?[r[0],r[1]+r[2]]:a,[0,0]);
+  el('liqStats').innerHTML=`<div class="kpi"><div class="l">Ликвидировано лонгов</div><div class="big up">${money(lL)}</div></div>
+    <div class="kpi"><div class="l">Ликвидировано шортов</div><div class="big down">${money(lS)}</div></div>
+    <div class="kpi"><div class="l">Пик</div><div class="big">${money(pk[1])}</div><div class="n">${pk[0]?(t.l==='1d'?new Date(pk[0]*1000).toISOString().slice(0,10).split('-').reverse().join('.'):toBA(pk[0])):''}</div></div>`;
+  el('liqNote').textContent=`Архив исполнений обновляется раз в сутки, последняя сделка в архиве: ${toBA(C.liq_last)}.`;
+}
+
+function gone(C){
+  const g=C.gone[S.tf==='1Д'?'1Н':S.tf]; const coin=S.coin;
+  if(!g){el('gone').innerHTML='<span class="muted">Мало снимков для этого периода.</span>';return}
+  const b=g.big, side=b.side==='S'?'Шорты':'Лонги';
+  el('gone').innerHTML=`<div class="flow"><span class="muted">${side} · ${pxf(coin,b.b)}–${pxf(coin,b.b+b.w)} $</span></div>
+   <div class="flow" style="margin:6px 0 12px"><span class="big" style="color:${b.side==='S'?'#f05a3f':'#1fb585'}">${b.d0.split('-').reverse().join('.')} · ${money(b.v0)}</span><span class="arrow">→</span><span class="big">${b.d1.split('-').reverse().join('.')} · ${money(b.v1)}</span></div>
+   <div>Цена ${g.untouched.toLocaleString('ru-RU')} раз не дошла до зоны от $1 млн между снимками. <b>В ${g.fell.toLocaleString('ru-RU')} случаях сумма упала ниже $1 млн</b>, из них ${g.emptied.toLocaleString('ru-RU')} раз зона опустела полностью.</div>
+   <div class="note">${S.tf==='1Д'?'Для суток считается по последней неделе. ':''}Самая большая зона, которая рассосалась без касания цены, показана сверху. Зона может не только рассосаться (позиции закрыли), но и «переехать»: крупный игрок довносит залог, и его цена ликвидации уходит дальше. Вывод: зоны ликвидаций часто исчезают раньше, чем до них доходит цена, — это не гарантированные цели.</div>`;
+}
+
+function groups(C){
+  const G=C.groups, nm={small:'Толпа (Plankton + Fish)',dolphin:'Дельфины',whale:'Киты',bot:'Боты'};
+  el('groups').innerHTML='<thead><tr><th>Группа</th><th>Доля лонгов</th><th>Чистая позиция</th><th>Счета лонг / шорт</th></tr></thead><tbody>'+
+    Object.keys(nm).map(k=>`<tr><td>${nm[k]}</td><td class="${G[k].long_pct>=50?'up':'down'}">${fmt(G[k].long_pct,1)}%</td><td class="${G[k].net_m>=0?'up':'down'}">${G[k].net_m>=0?'+':''}${money(Math.abs(G[k].net_m)).replace(/^/,G[k].net_m<0?'−':'')}</td><td>${fmt(G[k].acc_long)} / ${fmt(G[k].acc_short)}</td></tr>`).join('')+'</tbody>';
+  const a=C.accounts_snapshot; el('accNote').textContent=`Все счета Hyperliquid по архиву на ${a.date.split('-').reverse().join('.')}: ${fmt(a.long)} в лонге, ${fmt(a.short)} в шорте.`;
+}
+
+const CACHE={};
+function load(coin){
+  if(CACHE[coin]){D.coins[coin]=CACHE[coin];S.coin=coin;draw();return}
+  el('title').textContent='Загружаю '+coin+'…';
+  fetch('year/tf_'+coin+'.json?'+Date.now()).then(r=>r.json()).then(j=>{CACHE[coin]=j.data;D.built=j.built;D.coins[coin]=j.data;S.coin=coin;draw()})
+   .catch(()=>{el('title').textContent='Не удалось загрузить данные'});
+}
+fetch('year/tf_index.json?'+Date.now()).then(r=>r.json()).then(j=>{D={built:j.built,coins:{},list:j.coins};load('BTC')})
+ .catch(()=>{el('title').textContent='Не удалось загрузить данные'});
+</script>
+</body>
+</html>
